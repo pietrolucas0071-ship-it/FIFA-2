@@ -1,0 +1,102 @@
+<!DOCTYPE html><html><body style="margin:0;overflow:hidden">
+<div id="h" style="position:absolute;color:#fff;font:26px sans-serif;padding:10px;text-shadow:0 0 4px #000"></div>
+<script type="module">
+import * as T from "https://unpkg.com/three@0.160.0/build/three.module.js";
+const W=20,H=12,GW=3.5;
+const s=new T.Scene();s.background=new T.Color(0x9ad0ff);
+const c=new T.PerspectiveCamera(55,innerWidth/innerHeight,.1,200);
+const r=new T.WebGLRenderer({antialias:true});
+r.setSize(innerWidth,innerHeight);document.body.appendChild(r.domElement);
+s.add(new T.HemisphereLight(0xffffff,0x336633,1.7));
+const dl=new T.DirectionalLight(0xffffff,1.2);dl.position.set(10,30,10);s.add(dl);
+const g=new T.Mesh(new T.PlaneGeometry(W*2,H*2),new T.MeshStandardMaterial({color:0x2e9b3e}));
+g.rotation.x=-Math.PI/2;s.add(g);
+const pm=new T.MeshStandardMaterial({color:0xffffff});
+[-1,1].forEach(sd=>[-GW,GW].forEach(z=>{
+ const p=new T.Mesh(new T.BoxGeometry(.3,2.4,.3),pm);p.position.set(sd*W,1.2,z);s.add(p)}));
+[-1,1].forEach(sd=>{const b=new T.Mesh(new T.BoxGeometry(.3,.3,GW*2),pm);b.position.set(sd*W,2.4,0);s.add(b)});
+const bm=new T.Mesh(new T.SphereGeometry(.35,24,24),new T.MeshStandardMaterial({color:0xffffff}));
+s.add(bm);
+const B={x:0,z:0,vx:0,vz:0};
+const P=[];
+function mk(team,x,z){
+ const m=new T.Mesh(new T.CapsuleGeometry(.45,1,4,8),new T.MeshStandardMaterial({color:team?0xdd2222:0x2244ff}));
+ m.position.y=.95;s.add(m);
+ P.push({m,team,hx:x,hz:z,x,z,vx:0,vz:0});
+}
+mk(0,-12,0);mk(0,-6,-6);mk(0,-6,6);
+mk(1,12,0);mk(1,6,-6);mk(1,6,6);
+const K={};
+addEventListener("keydown",e=>{K[e.key.toLowerCase()]=true;if(e.key===" ")e.preventDefault()});
+addEventListener("keyup",e=>K[e.key.toLowerCase()]=false);
+let sa=0,sb=0,pause=0,msg="",fx=1,fz=0,time=120;
+const hud=document.getElementById("h");
+function reset(){
+ B.x=B.z=B.vx=B.vz=0;
+ P.forEach(p=>{p.x=p.hx;p.z=p.hz;p.vx=p.vz=0});
+}
+function dist(p,x,z){return Math.hypot(p.x-x,p.z-z)}
+function nearest(team){
+ let best=null,bd=1e9;
+ P.forEach(p=>{if(p.team===team){const d=dist(p,B.x,B.z);if(d<bd){bd=d;best=p}}});
+ return best;
+}
+const dt=1/60;
+function step(){
+ if(pause>0){pause-=dt;if(pause<=0){msg="";reset()}return}
+ time-=dt;
+ const ctrl=nearest(0),chRed=nearest(1);
+ P.forEach(p=>{
+  let dx=0,dz=0,sp=6;
+  if(p===ctrl){
+   dx=(K.arrowright||K.d?1:0)-(K.arrowleft||K.a?1:0);
+   dz=(K.arrowdown||K.s?1:0)-(K.arrowup||K.w?1:0);
+   sp=8.5;
+   const l=Math.hypot(dx,dz);
+   if(l>0){dx/=l;dz/=l;fx=dx;fz=dz}
+  }else{
+   let tx,tz;
+   if(p===chRed){tx=B.x;tz=B.z;sp=6.3}
+   else{tx=p.hx+(B.x-p.hx)*.4;tz=p.hz+(B.z-p.hz)*.4;sp=5}
+   dx=tx-p.x;dz=tz-p.z;
+   const l=Math.hypot(dx,dz);
+   if(l>.4){dx/=l;dz/=l}else{dx=dz=0}
+  }
+  p.vx=dx*sp;p.vz=dz*sp;
+  p.x=Math.max(-W,Math.min(W,p.x+p.vx*dt));
+  p.z=Math.max(-H,Math.min(H,p.z+p.vz*dt));
+  const d=dist(p,B.x,B.z);
+  if(p===ctrl){
+   if(d<1){B.vx=p.vx*1.25+(B.x-p.x)*3;B.vz=p.vz*1.25+(B.z-p.z)*3}
+   if(K[" "]&&d<1.6){B.vx=fx*26;B.vz=fz*26}
+  }else if(d<1){
+   const gx=p.team===0?W:-W;
+   const ax=gx-B.x,az=(Math.random()-.5)*4-B.z;
+   const l=Math.hypot(ax,az);
+   B.vx=ax/l*15;B.vz=az/l*15;
+  }
+  p.m.position.set(p.x,.95,p.z);
+ });
+ B.x+=B.vx*dt;B.z+=B.vz*dt;
+ B.vx*=.985;B.vz*=.985;
+ if(Math.abs(B.z)>H){B.z=Math.sign(B.z)*H;B.vz*=-.7}
+ if(Math.abs(B.x)>W){
+  if(Math.abs(B.z)<GW){
+   if(B.x>0){sa++;msg="GOOOL DO AZUL!"}else{sb++;msg="Gol do vermelho..."}
+   pause=2;
+  }else{B.x=Math.sign(B.x)*W;B.vx*=-.7}
+ }
+}
+function loop(){
+ requestAnimationFrame(loop);
+ step();
+ bm.position.set(B.x,.35,B.z);
+ c.position.set(B.x*.7,16,B.z*.3+17);
+ c.lookAt(B.x*.7,0,B.z*.3);
+ const m=Math.max(0,Math.floor(time/60)),sc=Math.max(0,Math.floor(time%60));
+ hud.textContent="Azul "+sa+" x "+sb+" Vermelho   "+m+":"+String(sc).padStart(2,"0")+"   "+msg;
+ if(time<=0){time=0;pause=1e9;msg=sa>sb?"Fim! Você ganhou!":sa<sb?"Fim! Você perdeu":"Fim! Empate"}
+ r.render(s,c);
+}
+loop();
+</script></body></html>
